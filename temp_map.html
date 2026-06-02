@@ -1,0 +1,156 @@
+
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8" />
+            <title>GeoGuesser Results Map</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+            <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+            <style>
+                html, body { margin: 0; padding: 0; height: 100%; }
+                #map { height: 100%; width: 100%; }
+                .custom-pin {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 50% 50% 50% 0;
+                    transform: rotate(-45deg);
+                    border: 2px solid white;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+                }
+                .pin-green { background-color: #22c55e; }
+                .pin-red { background-color: #ef4444; }
+                .flag-icon {
+                    width: 30px;
+                    height: 20px;
+                    background-color: #ffd700;
+                    border: 2px solid white;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+                    position: relative;
+                }
+                .flag-icon::before {
+                    content: '🏁';
+                    position: absolute;
+                    top: -5px;
+                    left: 2px;
+                    font-size: 16px;
+                }
+                .distance-label {
+                    background: rgba(255, 255, 255, 0.9);
+                    border: 1px solid #ccc;
+                    border-radius: 3px;
+                    padding: 2px 6px;
+                    font-size: 12px;
+                    font-weight: bold;
+                    color: #333;
+                }
+            </style>
+        </head>
+        <body>
+            <div id="map"></div>
+            <script>
+    window.onload = function() {
+        let map;
+        let markers = [];
+        let lines = [];
+
+        function initMap() {
+            map = L.map('map').setView([20, 0], 2);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 18
+            }).addTo(map);
+        }
+
+        function clearResults() {
+            markers.forEach(m => map.removeLayer(m));
+            lines.forEach(l => map.removeLayer(l));
+            markers = [];
+            lines = [];
+            map.setView([20, 0], 2);
+        }
+
+        function fitToLocations() {
+            let group = new L.featureGroup(markers.filter(m => m.getLatLng));
+            if (group.getLayers().length > 0) {
+                map.fitBounds(group.getBounds().pad(0.1));
+            }
+        }
+
+        function addDistanceLine(lat1, lon1, lat2, lon2, distance, color, name) {
+            const line = L.polyline([[lat1, lon1], [lat2, lon2]], {
+                color: color,
+                weight: 3,
+                opacity: 0.8,
+                dashArray: '5, 5'
+            }).addTo(map);
+            lines.push(line);
+
+            const midLat = (lat1 + lat2) / 2;
+            const midLon = (lon1 + lon2) / 2;
+            const label = L.marker([midLat, midLon], {
+                icon: L.divIcon({
+                    className: 'distance-label',
+                    html: name + ': ' + distance + ' km',
+                    iconSize: [100, 20],
+                    iconAnchor: [50, 10]
+                })
+            }).addTo(map);
+            markers.push(label);
+        }
+
+        function setMultiPlayerResults(team1, team2, actualLat, actualLon) {
+            clearResults();
+
+            const greenPinIcon = L.divIcon({
+                className: 'custom-pin pin-green',
+                iconSize: [30, 30],
+                iconAnchor: [15, 30],
+                popupAnchor: [0, -30]
+            });
+
+            const redPinIcon = L.divIcon({
+                className: 'custom-pin pin-red',
+                iconSize: [30, 30],
+                iconAnchor: [15, 30],
+                popupAnchor: [0, -30]
+            });
+
+            const flagIcon = L.divIcon({
+                className: 'flag-icon',
+                iconSize: [30, 20],
+                iconAnchor: [15, 20],
+                popupAnchor: [0, -20],
+                html: '<div style="background: linear-gradient(45deg, #ffd700, #ffed4e); width: 100%; height: 100%; position: relative;"><span style="position: absolute; top: -2px; left: 4px; font-size: 14px;">🏁</span></div>'
+            });
+
+            const flag = L.marker([actualLat, actualLon], {icon: flagIcon}).addTo(map);
+            markers.push(flag);
+
+            team1.forEach(p => {
+                let m = L.marker([p.lat, p.lon], {icon: greenPinIcon}).addTo(map);
+                m.bindPopup(p.name + ' - ' + p.distance + ' km');
+                markers.push(m);
+                addDistanceLine(actualLat, actualLon, p.lat, p.lon, p.distance, '#22c55e', p.name);
+            });
+
+            team2.forEach(p => {
+                let m = L.marker([p.lat, p.lon], {icon: redPinIcon}).addTo(map);
+                m.bindPopup(p.name + ' - ' + p.distance + ' km');
+                markers.push(m);
+                addDistanceLine(actualLat, actualLon, p.lat, p.lon, p.distance, '#ef4444', p.name);
+            });
+
+            fitToLocations();
+        }
+
+        window.setMultiPlayerResults = setMultiPlayerResults;
+        window.clearResults = clearResults;
+        window.fitToLocations = fitToLocations;
+
+        initMap();
+    };
+</script>
+        </body>
+        </html>
+        

@@ -1,0 +1,237 @@
+
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>GeoGuesser Results Map</title>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <!-- Leaflet CSS -->
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+        <style>
+            body { 
+                margin: 0; 
+                padding: 0; 
+                font-family: Arial, sans-serif;
+            }
+            #map { 
+                height: 100vh; 
+                width: 100%;
+            }
+            .distance-label {
+                background: rgba(255, 255, 255, 0.9);
+                border: 1px solid #ccc;
+                border-radius: 3px;
+                padding: 2px 6px;
+                font-size: 12px;
+                font-weight: bold;
+                color: #333;
+            }
+            .custom-pin {
+                width: 30px;
+                height: 30px;
+                border-radius: 50% 50% 50% 0;
+                transform: rotate(-45deg);
+                border: 2px solid white;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            }
+            .pin-green { background-color: #22c55e; }
+            .pin-red { background-color: #ef4444; }
+            .flag-icon {
+                width: 30px;
+                height: 20px;
+                background-color: #ffd700;
+                border: 2px solid white;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+                position: relative;
+            }
+            .flag-icon::before {
+                content: '🏁';
+                position: absolute;
+                top: -5px;
+                left: 2px;
+                font-size: 16px;
+            }
+            .legend {
+                position: absolute;
+                top: 10px;
+                right: 10px;
+                background: rgba(255, 255, 255, 0.9);
+                padding: 8px;
+                border-radius: 4px;
+                font-size: 12px;
+                box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+                z-index: 1000;
+            }
+            .legend-item {
+                margin: 2px 0;
+            }
+            .legend-color {
+                display: inline-block;
+                width: 12px;
+                height: 12px;
+                margin-right: 5px;
+                border: 1px solid #999;
+            }
+            .green-legend { background-color: #22c55e; }
+            .red-legend { background-color: #ef4444; }
+            .flag-legend { background-color: #ffd700; }
+        </style>
+    </head>
+    <body>
+        <div id="map"></div>
+        <div class="legend" id="legend" style="display: none;">
+            <div class="legend-item">
+                <span class="legend-color green-legend"></span>
+                <span id="team1-info">Team 1: 0 players</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-color red-legend"></span>
+                <span id="team2-info">Team 2: 0 players</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-color flag-legend"></span>
+                <span>Actual Location</span>
+            </div>
+        </div>
+
+        <!-- Leaflet JavaScript -->
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+        <script>
+            // Initialize the map
+            var map = L.map('map').setView([20, 0], 2);
+
+            // Add OpenStreetMap tiles
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 18
+            }).addTo(map);
+
+            // Store markers and lines for clearing
+            var markers = [];
+            var lines = [];
+
+            // Custom pin icons
+            var greenPinIcon = L.divIcon({
+                className: 'custom-pin pin-green',
+                iconSize: [30, 30],
+                iconAnchor: [15, 30],
+                popupAnchor: [0, -30]
+            });
+
+            var redPinIcon = L.divIcon({
+                className: 'custom-pin pin-red',
+                iconSize: [30, 30],
+                iconAnchor: [15, 30],
+                popupAnchor: [0, -30]
+            });
+
+            var flagIcon = L.divIcon({
+                className: 'flag-icon',
+                iconSize: [30, 20],
+                iconAnchor: [15, 20],
+                popupAnchor: [0, -20],
+                html: '<div style="background: linear-gradient(45deg, #ffd700, #ffed4e); width: 100%; height: 100%; position: relative;"><span style="position: absolute; top: -2px; left: 4px; font-size: 14px;">🏁</span></div>'
+            });
+
+            // Function to clear all markers and lines
+            function clearMap() {
+                markers.forEach(marker => map.removeLayer(marker));
+                lines.forEach(line => map.removeLayer(line));
+                markers = [];
+                lines = [];
+                document.getElementById('legend').style.display = 'none';
+            }
+
+            // Function to add dotted line with distance label
+            function addDistanceLine(lat1, lon1, lat2, lon2, distance, color, playerName) {
+                var line = L.polyline([[lat1, lon1], [lat2, lon2]], {
+                    color: color,
+                    weight: 3,
+                    opacity: 0.8,
+                    dashArray: '10, 10'
+                }).addTo(map);
+                lines.push(line);
+
+                // Add distance label at midpoint
+                var midLat = (lat1 + lat2) / 2;
+                var midLon = (lon1 + lon2) / 2;
+
+                var distanceMarker = L.marker([midLat, midLon], {
+                    icon: L.divIcon({
+                        className: 'distance-label',
+                        html: playerName + ': ' + distance.toFixed(0) + ' km',
+                        iconSize: [120, 20],
+                        iconAnchor: [60, 10]
+                    })
+                }).addTo(map);
+                markers.push(distanceMarker);
+            }
+
+            // Function to set multi-player round results
+            function setMultiPlayerResults(team1Players, team2Players, actualLat, actualLon) {
+                clearMap();
+
+                // Add actual location (flag)
+                var actualMarker = L.marker([actualLat, actualLon], {icon: flagIcon})
+                    .bindPopup('<b>Actual Location</b>')
+                    .addTo(map);
+                markers.push(actualMarker);
+
+                // Add team 1 players (green pins)
+                team1Players.forEach(function(player, index) {
+                    var playerMarker = L.marker([player.lat, player.lon], {icon: greenPinIcon})
+                        .bindPopup('<b>' + player.name + '</b><br>Distance: ' + player.distance.toFixed(1) + ' km')
+                        .addTo(map);
+                    markers.push(playerMarker);
+
+                    // Add dotted line
+                    addDistanceLine(actualLat, actualLon, player.lat, player.lon, player.distance, '#22c55e', player.name);
+                });
+
+                // Add team 2 players (red pins)
+                team2Players.forEach(function(player, index) {
+                    var playerMarker = L.marker([player.lat, player.lon], {icon: redPinIcon})
+                        .bindPopup('<b>' + player.name + '</b><br>Distance: ' + player.distance.toFixed(1) + ' km')
+                        .addTo(map);
+                    markers.push(playerMarker);
+
+                    // Add dotted line
+                    addDistanceLine(actualLat, actualLon, player.lat, player.lon, player.distance, '#ef4444', player.name);
+                });
+
+                // Update legend
+                document.getElementById('team1-info').textContent = 'Team 1: ' + team1Players.length + ' players';
+                document.getElementById('team2-info').textContent = 'Team 2: ' + team2Players.length + ' players';
+                document.getElementById('legend').style.display = 'block';
+
+                // Fit map to show all markers
+                fitToLocations();
+            }
+
+            // Function to fit to all locations
+            function fitToLocations() {
+                var group = new L.featureGroup(markers.filter(m => m.getLatLng));
+                if (group.getLayers().length > 0) {
+                    map.fitBounds(group.getBounds().pad(0.1));
+                }
+            }
+
+            // Function to clear results
+            function clearResults() {
+                clearMap();
+                map.setView([20, 0], 2);
+            }
+
+            // Make functions available to Python
+            window.setMultiPlayerResults = setMultiPlayerResults;
+            window.fitToLocations = fitToLocations;
+            window.clearResults = clearResults;
+
+            console.log('Map initialized successfully');
+        </script>
+    </body>
+    </html>
+            
